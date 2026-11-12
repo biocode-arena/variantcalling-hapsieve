@@ -1,0 +1,909 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "HapSieve",
+  "category": "variantcalling",
+  "source": {
+    "files": [
+      "build.sh",
+      "run.sh",
+      "src/hapsieve.cpp",
+      "src/io.hpp"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-12"
+  },
+  "inputs": [
+    {
+      "id": "alignments",
+      "label": "Aligned reads",
+      "format": "BAM",
+      "read": true
+    },
+    {
+      "id": "reference",
+      "label": "Reference",
+      "format": "FASTA",
+      "read": true
+    }
+  ],
+  "stages": [
+    {
+      "id": "read",
+      "title": "Load and filter alignments",
+      "detail": "Load chr20 and platform; filter flags and MAPQ <5 in 100 kb chunks; thin above 200 Mi query bases.",
+      "methods": [
+        "read_and_base_quality/read_selection/alignment_quality_filters"
+      ],
+      "condition": null,
+      "drops": "unusable alignments",
+      "reads": [
+        "reference",
+        "alignments"
+      ],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1131,
+            1131
+          ],
+          "snippet": "loadFasta(argv[2], \"chr20\", name, C.refRaw)"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1138,
+            1138
+          ],
+          "snippet": "bz.open(argv[1]) || !readBamHeader(bz, H)"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1142,
+            1143
+          ],
+          "snippet": "        int plat = forcePlat >= 0 ? forcePlat : platformFromHeader(H.text);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1148,
+            1153
+          ],
+          "snippet": "        bool ok = !noBai && loadBaiLinear(C.bamPath + \".bai\", C.tid, C.lin);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            177,
+            178
+          ],
+          "snippet": "        if (flag & (0x4 | 0x100 | 0x200 | 0x400 | 0x800)) continue;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            22,
+            25
+          ],
+          "snippet": "    int minMQ = 5, minBQ = 12, qcap = 37;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            40,
+            40
+          ],
+          "snippet": "    size_t maxChunkBases = 200u << 20;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            50,
+            50
+          ],
+          "snippet": "    int chunk = 100000;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            224,
+            225
+          ],
+          "snippet": "        if (keepEvery > 1 && (serial++ % (u64)keepEvery) != 0) continue;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            825,
+            825
+          ],
+          "snippet": "    for (int keepEvery = 1; !loadReads(C, bz, lo, hi, W, keepEvery) && keepEvery < (1 << 20); keepEvery *= 2) {}"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            845,
+            845
+          ],
+          "snippet": "if (ql[i] >= P.minBQ && sq[i] < 4 && i >= rlo && i < rhi) W.cnt[(size_t)(p - lo) * 4 + sq[i]]++;"
+        }
+      ]
+    },
+    {
+      "id": "clips",
+      "title": "Recover clipped indels",
+      "detail": "Test gaps of 1–50 bp at clips ≥12 bases and MAPQ ≥20; allow at most one mismatch per 12 compared bases.",
+      "methods": [],
+      "condition": "If short reads have clips",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            42,
+            43
+          ],
+          "snippet": "    bool clipCands = true;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            61,
+            61
+          ],
+          "snippet": "clipCands = false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            65,
+            65
+          ],
+          "snippet": "clipCands = false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            874,
+            883
+          ],
+          "snippet": "        if (P.clipCands && r.mq >= 20) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            876,
+            877
+          ],
+          "snippet": "            if (r.clipL >= 12 && r.pos > lo + 60 && r.pos < hi - 60 &&"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            880,
+            881
+          ],
+          "snippet": "            if (r.clipR >= 12 && r.end > lo + 60 && r.end < hi - 60 &&"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            274,
+            274
+          ],
+          "snippet": "if (x * 12 <= n) { int sc = x * 100 + d;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            279,
+            279
+          ],
+          "snippet": "if (x * 12 <= n) { int sc = x * 100 + il;"
+        }
+      ]
+    },
+    {
+      "id": "candidates",
+      "title": "Select candidate alleles",
+      "detail": "Gate base counts and grouped indels ≤50 bp by platform count/fraction limits; one indel suffices at depth ≤14.",
+      "methods": [
+        "candidate_discovery/pileup_thresholds/allele_count_and_fraction_threshold"
+      ],
+      "condition": null,
+      "drops": "alleles below candidate gates",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            23,
+            25
+          ],
+          "snippet": "    int snvMinCount = 2; double snvMinFrac = 0.10;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            60,
+            60
+          ],
+          "snippet": "snvMinCount = 3; snvMinFrac = 0.12; indMinCount = 3; indMinFrac = 0.15;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            64,
+            64
+          ],
+          "snippet": "snvMinCount = 3; snvMinFrac = 0.15; indMinCount = 4; indMinFrac = 0.22;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            849,
+            857
+          ],
+          "snippet": "                if (refPos > lo && refPos < hi && l <= P.maxIndel && ri >= rlo && ri + l <= rhi) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            864,
+            867
+          ],
+          "snippet": "                if (refPos > lo && refPos + l < hi && l <= P.maxIndel && ri >= rlo && ri <= rhi) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            894,
+            897
+          ],
+          "snippet": "            if ((int)c[b] >= P.snvMinCount && c[b] >= P.snvMinFrac * d) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            909,
+            920
+          ],
+          "snippet": "        while (j < obs.size() && obs[j].pos == obs[i].pos && obs[j].dlen == obs[i].dlen && obs[j].len == obs[i].len &&"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            913,
+            914
+          ],
+          "snippet": "        int minc = (d <= (u32)P.lowDp) ? P.indMinCountLow : P.indMinCount;"
+        }
+      ]
+    },
+    {
+      "id": "windows",
+      "title": "Group windows and sample reads",
+      "detail": "Join within 15 bp while <12 alleles and span <250 bp; sample about 160 reads per window with 25 bp flanks.",
+      "methods": [
+        "read_and_base_quality/read_selection/coverage_downsampling"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            44,
+            45
+          ],
+          "snippet": "    int mergeDist = 15;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            26,
+            26
+          ],
+          "snippet": "    int flank = 25, bandW = 6, gapExt = 100;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            937,
+            941
+          ],
+          "snippet": "            if (cands[i].start <= w.e + P.mergeDist && (i - w.c0) < 12 && (w.e - w.s) < 250) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            576,
+            581
+          ],
+          "snippet": "    int a = std::max(0, ws - P.flank), b = std::min(C.L, we + P.flank);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            578,
+            581
+          ],
+          "snippet": "    size_t nIdx = readIdx.size(); double step = nIdx > (size_t)P.maxReads ? (double)nIdx / P.maxReads : 1.0;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            224,
+            225
+          ],
+          "snippet": "        if (keepEvery > 1 && (serial++ % (u64)keepEvery) != 0) continue;"
+        }
+      ]
+    },
+    {
+      "id": "gap_costs",
+      "title": "Set repeat gap penalties",
+      "detail": "Splice candidate edits into reference; set platform gap-open costs from homopolymers and 2–6 bp repeats.",
+      "methods": [
+        "read_likelihood/indel_error_model/repeat_context_indel_error_model"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            468,
+            476
+          ],
+          "snippet": "        for (size_t i = 0; i < wc.size(); i++) if (mask >> i & 1) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            476,
+            476
+          ],
+          "snippet": "        gapCosts(h.data(), m, C.P, W);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            68,
+            68
+          ],
+          "snippet": "        for (int i = 0; i < 32; i++) gapCost[i] = 10 * t[std::min(i, 20)];"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            305,
+            305
+          ],
+          "snippet": "int l = j - i; for (int k = i; k < j; k++) { eff[k] = l; raw[k] = l; hp[k] = l; }"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            306,
+            314
+          ],
+          "snippet": "    for (int u = 2; u <= 6; u++) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            321,
+            326
+          ],
+          "snippet": "    for (int k = 0; k < m; k++) W.goD[k] = P.gapCost[std::min(eff[k], 31)];"
+        }
+      ]
+    },
+    {
+      "id": "realign",
+      "title": "Align reads to haplotypes",
+      "detail": "Score read segments by banded, three-state affine-gap minimum-cost alignment; cap relative costs by MAPQ.",
+      "methods": [
+        "local_haplotype_construction/local_realignment/realignment_to_candidate_haplotypes"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            480,
+            485
+          ],
+          "snippet": "            int c = alignSeg(W.segs[r], h.data(), m, lenDiff, C.P, W);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            333,
+            334
+          ],
+          "snippet": "    int lo = std::min(dS, dE) + std::min(0, lenDiff) - P.bandW;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            363,
+            368
+          ],
+          "snippet": "            int iv = std::min(Mp[j] + goI[j], Ip[j] + geI[j]);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            621,
+            621
+          ],
+          "snippet": "    for (int c = 0; c < k; c++) E.eval(1u << c);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            624,
+            626
+          ],
+          "snippet": "    for (auto& kv : W.cache) for (int r = 0; r < nr; r++) W.cmin[r] = std::min(W.cmin[r], kv.second[r]);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            637,
+            638
+          ],
+          "snippet": "        for (int r = 0; r < nr; r++) { int c = kv.second[r] - W.cmin[r]; kv.second[r] = c > W.capv[r] ? W.capv[r] : c; }"
+        }
+      ]
+    },
+    {
+      "id": "genotype",
+      "title": "Select diploid haplotypes",
+      "detail": "Maximize likelihood plus priors: enumerate ≤6 candidates, then refine up to six rounds if >3 candidates.",
+      "methods": [
+        "genotype_model/bayesian_genotyping/haplotype_genotype_posterior"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            49,
+            49
+          ],
+          "snippet": "    int maxExh = 6;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            652,
+            664
+          ],
+          "snippet": "        int ne = std::min(k, P.maxExh);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            662,
+            662
+          ],
+          "snippet": "            double ll = E.pairLL(haps[i], haps[j]) + E.prior(haps[i], haps[j]);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            668,
+            668
+          ],
+          "snippet": "        for (int round = 0; round < 6; round++) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            727,
+            727
+          ],
+          "snippet": "        cl.qual = 10.0 * (bestLL - llw);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            734,
+            734
+          ],
+          "snippet": "            cl.gq = std::min(999.0, 10.0 * (bestLL - llo));"
+        }
+      ]
+    },
+    {
+      "id": "phase",
+      "title": "Phase reads and call again",
+      "detail": "Link heterozygous SNVs with QUAL ≥40 to phase reads; repeat genotyping with 0.97/0.03 mixtures when supported.",
+      "methods": [
+        "phasing/phase_informed_calling/haplotype_tag_input"
+      ],
+      "condition": "If long reads",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            48,
+            48
+          ],
+          "snippet": "    bool phasing = true; double phaseMinQual = 40, phaseEps = 0.03;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            976,
+            985
+          ],
+          "snippet": "    if (P.platform == 0 || !P.phasing) runPass(0, false);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            985,
+            985
+          ],
+          "snippet": "c.obsN >= 6 && c.adAlt >= 3 && c.qual >= P.phaseMinQual && c.sba < 13 && passFilters(P, c, true)"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1010,
+            1011
+          ],
+          "snippet": "                    if (inter >= 3 && inter * 10 >= uni * 6) ok = true;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1033,
+            1033
+          ],
+          "snippet": "                W.phScore[ri] += o * W.obsFlat[i].second;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1047,
+            1047
+          ],
+          "snippet": "        runPass(2, false);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            603,
+            603
+          ],
+          "snippet": "        W.usePhase = nA >= 2 && nB >= 2;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            516,
+            516
+          ],
+          "snippet": "                s += -c1 / 100.0 + C.ltp[d + 1023];"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1156,
+            1156
+          ],
+          "snippet": "C.ltp[d + 1023] = log10((1.0 - C.P.phaseEps) + C.P.phaseEps * pow(10.0, -d / 100.0));"
+        }
+      ]
+    },
+    {
+      "id": "quality",
+      "title": "Apply call quality cutoffs",
+      "detail": "SNV/indel QUAL minima: Illumina 8/5, HiFi 10/15, ONT 12/20; unphased ONT heterozygous indels need 40.",
+      "methods": [
+        "variant_filtering/confidence_threshold/posterior_quality_threshold"
+      ],
+      "condition": null,
+      "drops": "calls below quality cutoffs",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            37,
+            37
+          ],
+          "snippet": "    double minQualSnv = 8, minQualInd = 5;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            62,
+            62
+          ],
+          "snippet": "minQualSnv = 10; minQualInd = 15;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            66,
+            66
+          ],
+          "snippet": "minQualSnv = 12; minQualInd = 20;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            790,
+            790
+          ],
+          "snippet": "    if (c.qual < (c.snv ? P.minQualSnv : P.minQualInd)) return false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            801,
+            805
+          ],
+          "snippet": "    if (P.platform == 2 && c.gt == 1 && c.hapMinor < 0 && !c.phaseOK && !skipAB) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1053,
+            1060
+          ],
+          "snippet": "        bool pass = passFilters(P, c);"
+        }
+      ]
+    },
+    {
+      "id": "support",
+      "title": "Filter support and balance",
+      "detail": "Require alternate support and mean MAPQ ≥20; test allele balance, repeat length and minority-phase fraction.",
+      "methods": [
+        "variant_filtering/rule_filters/annotation_threshold_filters"
+      ],
+      "condition": null,
+      "drops": "calls failing support rules",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            39,
+            39
+          ],
+          "snippet": "    double minMqAlt = 20, sbaMax = 25, sbaMax2 = 13, sbaMaxInd = 1e9;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            789,
+            789
+          ],
+          "snippet": "    if (c.adAlt < 1) return false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            791,
+            800
+          ],
+          "snippet": "    if (c.gt == 1 && !c.phaseOK && !skipAB) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            804,
+            804
+          ],
+          "snippet": "        if (c.snv && c.abF <= 0.25) return false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            807,
+            809
+          ],
+          "snippet": "    if (c.mqAlt < P.minMqAlt) return false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            816,
+            816
+          ],
+          "snippet": "        if (c.ctx >= P.maxIndelCtx) return false;"
+        }
+      ]
+    },
+    {
+      "id": "strand",
+      "title": "Test strand bias",
+      "detail": "Apply two-sided binomial and Fisher exact strand tests with platform- and phase-specific cutoffs.",
+      "methods": [
+        "variant_filtering/rule_filters/strand_and_position_bias_tests"
+      ],
+      "condition": null,
+      "drops": "calls failing strand rules",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            554,
+            554
+          ],
+          "snippet": "    for (int x = lo; x <= hi; x++) { double l = lp(x); if (l <= p0 + 1e-7) sum += exp(l); }"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            565,
+            565
+          ],
+          "snippet": "    for (int x = 0; x <= n; x++) { double l = lpmf(x); if (l <= p0 + 1e-7) sum += exp(l); }"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            764,
+            768
+          ],
+          "snippet": "        cl.fs = fisherPhred(cl.refF, cl.refR, cl.altF, cl.altR);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            803,
+            803
+          ],
+          "snippet": "        if (c.sba >= 20 || c.fs >= 30) return false;"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            812,
+            815
+          ],
+          "snippet": "        if (c.sba >= P.sbaMax) return false;"
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Sort, merge and write calls",
+      "detail": "Sort calls; merge opposite-haplotype heterozygotes at one site/window as 1/2; write VCF or a 0/0 fallback.",
+      "methods": [
+        "representation_and_merging/site_resolution/multiallelic_record_merging"
+      ],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1064,
+            1064
+          ],
+          "snippet": "    std::stable_sort(keep.begin(), keep.end(), [&](const Call* x, const Call* y) { return vpos(x) < vpos(y); });"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1076,
+            1083
+          ],
+          "snippet": "        if (i + 1 < keep.size() && vpos(keep[i + 1]) == vpos(c) && keep[i + 1]->win == c->win &&"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1077,
+            1077
+          ],
+          "snippet": "            c->gt == 1 && keep[i + 1]->gt == 1 && keep[i + 1]->hap != c->hap) {"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1082,
+            1082
+          ],
+          "snippet": "            ref = R; alt += \",\" + a2; gt = \"1/2\"; q = std::min(q, d->qual);"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1182,
+            1182
+          ],
+          "snippet": "    FILE* fo = fopen(argv[3], \"w\");"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1192,
+            1192
+          ],
+          "snippet": "    for (auto& s : outs) { fwrite(s.data(), 1, s.size(), fo); total += s.size(); }"
+        },
+        {
+          "file": "src/hapsieve.cpp",
+          "lines": [
+            1193,
+            1193
+          ],
+          "snippet": "    if (total == 0) fprintf(fo, \"chr20\\t1\\t.\\t%c\\t.\\t0\\tRefCall\\t.\\tGT\\t0/0\\n\", C.refRaw[0]);"
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "read"
+    ],
+    [
+      "clips"
+    ],
+    [
+      "candidates"
+    ],
+    [
+      "windows"
+    ],
+    [
+      "gap_costs"
+    ],
+    [
+      "realign"
+    ],
+    [
+      "genotype"
+    ],
+    [
+      "phase"
+    ],
+    [
+      "quality"
+    ],
+    [
+      "support"
+    ],
+    [
+      "strand"
+    ],
+    [
+      "write"
+    ]
+  ],
+  "loops": [],
+  "bypass": [],
+  "outputs": [
+    {
+      "id": "variants",
+      "label": "Variant calls",
+      "format": "VCF v4.2"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "flow_has_accent_key": true,
+  "flow_stage_count": 12,
+  "flow_stage_titles": [
+    "Load and filter alignments",
+    "Recover clipped indels",
+    "Select candidate alleles",
+    "Group windows and sample reads",
+    "Set repeat gap penalties",
+    "Align reads to haplotypes",
+    "Select diploid haplotypes",
+    "Phase reads and call again",
+    "Apply call quality cutoffs",
+    "Filter support and balance",
+    "Test strand bias",
+    "Sort, merge and write calls"
+  ],
+  "tool": "HapSieve",
+  "category": "variantcalling",
+  "ontology_task": "variantcalling",
+  "feed_date": "2026-11-11",
+  "ontology_row_count": 32,
+  "tool_method_count": 11,
+  "ontology_outside_count": 1,
+  "ontology_alt": "HapSieve ranks 1 of 16 in variantcalling (Combined 94.1, SOTA baseline 81.4). It uses 11 ontology methods; 1 is outside the reference library (1 published in field)."
+}
