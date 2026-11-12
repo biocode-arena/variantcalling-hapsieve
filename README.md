@@ -22,32 +22,12 @@ Rank 1 of 16 in the variantcalling Software Ranking, feed of 2026-11-11.
 
 *Figure 1. How HapSieve works. Steps of the default run in the benchmark, summarised by an LLM from the benchmarked source, each anchored to code lines. Tags name the ontology slot. ◆ step uses a method outside the reference library (figure 2).*
 
-HapSieve implements its own DEFLATE, BGZF, BAM, BAI and FASTA readers in C++17.
-It takes platform settings from the first BAM read-group line with a PL field.
-It filters unmapped, secondary, supplementary, duplicate and QC-failed reads, and reads with mapping quality below 5.
-It processes chromosome 20 in 100 kb chunks, with read-loading margins of 600 bp for short reads and 5 kb for long reads.
-A pileup proposes single-nucleotide variants and indels up to 50 bp; short-read soft clips can supply additional indel candidates.
-Nearby candidates form local windows.
-Banded affine-gap alignment scores each read segment against candidate haplotypes, with base-quality mismatch costs.
-Gap-open costs come from platform-specific tables and decrease as homopolymer or tandem-repeat length grows.
-Overlapping mates under the short-read model count once.
-A diploid likelihood model with variant priors selects a haplotype pair.
-It enumerates combinations of up to six leading candidates, reduced to four above 90 reads and three above 130 reads, then applies at most six rounds of greedy updates when a window has more than three candidates.
-For HiFi and ONT reads, an initial pass selects supported heterozygous SNPs and assigns read phases within each chunk.
-A second pass uses phase-weighted likelihoods.
-The final filters use variant quality, allele balance, mapping quality and strand bias, with an additional ONT homopolymer filter.
-The VCF genotypes remain unphased.
-The DP field counts reads used in local realignment, and genotype quality is capped at 99.
-The implementation loads one FASTA contig and always labels output chr20.
-It is not a whole-genome caller.
-Each window uses at most 160 reads, taken at even steps in BAM order.
-If loading a chunk would exceed 209,715,200 read bases, HapSieve reloads it while keeping every second read, then every fourth, and so on, up to a stride of 1,048,576.
-Read segments whose length differs from the reference span by more than 400 bp are skipped.
-These events are not logged, so their use in the measured runs is unknown.
-A caught chunk exception drops that chunk and writes a message to stderr.
-An empty final output produces a placeholder RefCall record.
-All seven candidate stderr logs are empty, and no output contains a RefCall record.
-Repeatability across thread counts was not tested.
+- Reload chunks above 209,715,200 read bases at doubled sampling strides, up to every 1,048,576th read
+- Propose SNVs and indels up to 50 bp from pileups, with extra indel candidates from short-read soft clips
+- Score haplotypes by banded affine-gap alignment with mismatch costs from base quality and repeat-based gap-open costs
+- Select diploid haplotype pairs with variant priors and, for HiFi and ONT, second-pass phase-weighted likelihoods
+- Drop chunks on caught exceptions with a message to stderr
+- Write unphased chr20 VCF genotypes, using a placeholder RefCall record if the final output is empty
 
 ## Design compared with established tools
 
